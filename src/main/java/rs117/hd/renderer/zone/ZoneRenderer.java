@@ -189,6 +189,12 @@ public class ZoneRenderer implements Renderer {
 
 	private Scene pendingSceneSwap;
 
+	private final int[] frameElapsedQueries = new int[FRAMES_IN_FLIGHT];
+	private final long[] frameElapsedQueryResults = new long[100];
+	private int frameElapsedQueryResultsIndex = 0;
+	private boolean dynamicResolutionReady = false;
+	private float dynamicResolutionScaling = 1.0f;
+
 	private final long[] frameFences = new long[FRAMES_IN_FLIGHT];
 	private long
 		lastFenceCreationWarningMs,
@@ -221,6 +227,8 @@ public class ZoneRenderer implements Renderer {
 
 		if (FacePrioritySorter.POOL == null)
 			FacePrioritySorter.POOL = new ConcurrentPool<>(() -> injector.getInstance(FacePrioritySorter.class));
+
+		glGenQueries(frameElapsedQueries);
 
 		sceneCmd.setFrameTimer(frameTimer);
 		gapFillerCmd.setFrameTimer(frameTimer);
@@ -257,6 +265,8 @@ public class ZoneRenderer implements Renderer {
 				glDeleteSync(frameFences[i]);
 			frameFences[i] = 0;
 		}
+
+		glDeleteQueries(frameElapsedQueries);
 
 		if (SceneUploader.POOL != null)
 			SceneUploader.POOL.destroy();
@@ -313,7 +323,34 @@ public class ZoneRenderer implements Renderer {
 		} finally {
 			glDeleteSync(fence);
 			frameFences[slot] = 0;
+
+			// Readback the GPU Time for dynamic Resolution
+			final int[] available = new int[1];
+			while (available[0] == 0)
+				glGetQueryObjectiv(frameElapsedQueries[slot], GL_QUERY_RESULT_AVAILABLE, available);
+			frameElapsedQueryResults[frameElapsedQueryResultsIndex++] = glGetQueryObjectui64(frameElapsedQueries[slot], GL_QUERY_RESULT);
+			if(frameElapsedQueryResultsIndex == frameElapsedQueryResults.length) {
+				dynamicResolutionReady = true;
+				frameElapsedQueryResultsIndex = 0;
+			}
 		}
+	}
+
+	private void calculateDynamicResolutionScaling() {
+		if(!dynamicResolutionReady) {
+			dynamicResolutionScaling = 1.0f;
+			return; // We don't have enough data to drive the dynamic resolution scaling
+		}
+
+		long avgGpuTimeNs = 0;
+		for(int i = 0; i < frameElapsedQueryResults.length; i++)
+			avgGpuTimeNs += frameElapsedQueryResults[i];
+		avgGpuTimeNs /= frameElapsedQueryResults.length;
+
+		final int targetFps = config.fpsTarget();
+		final long targetGpuTimeNs = 1000000000 / targetFps;
+		float targetScaling = mix(0.65f, 1.0f, saturate((float) targetGpuTimeNs / avgGpuTimeNs));
+		dynamicResolutionScaling = mix(dynamicResolutionScaling, targetScaling, plugin.deltaTime);
 	}
 
 	@Override
@@ -976,7 +1013,10 @@ public class ZoneRenderer implements Renderer {
 		} else {
 			renderState.disable.set(GL_MULTISAMPLE);
 		}
-		renderState.viewport.set(0, 0, plugin.sceneResolution[0], plugin.sceneResolution[1]);
+		renderState.viewport.set(0, 0,
+			(int) (plugin.sceneResolution[0] * dynamicResolutionScaling),
+			(int) (plugin.sceneResolution[1] * dynamicResolutionScaling)
+		);
 		if (SUPPORTS_INDIRECT_DRAW)
 			renderState.ido.set(indirectDrawCmds.id);
 		renderState.apply();
@@ -1359,7 +1399,9 @@ public class ZoneRenderer implements Renderer {
 			}
 
 			frameTimer.begin(Timer.DRAW_SUBMIT);
+			glBeginQuery(GL_TIME_ELAPSED, frameElapsedQueries[plugin.frame % FRAMES_IN_FLIGHT]);
 			if (shouldRenderScene) {
+				calculateDynamicResolutionScaling();
 				tiledLightingPass();
 				directionalShadowPass();
 				scenePass();
@@ -1368,6 +1410,8 @@ public class ZoneRenderer implements Renderer {
 
 			if (sceneFboValid && plugin.sceneResolution != null && plugin.sceneViewport != null) {
 				glBindFramebuffer(GL_READ_FRAMEBUFFER, plugin.fboScene);
+				final int scaledWidth = (int) (plugin.sceneResolution[0] * dynamicResolutionScaling);
+				final int scaledHeight = (int) (plugin.sceneResolution[1] * dynamicResolutionScaling);
 				if (plugin.fboSceneResolve != 0) {
 					// Blit from the scene FBO to the multisample resolve FBO
 					glBindFramebuffer(GL_DRAW_FRAMEBUFFER, plugin.fboSceneResolve);
@@ -1417,6 +1461,8 @@ public class ZoneRenderer implements Renderer {
 			frameTimer.end(Timer.RENDER_FRAME);
 
 			try {
+				glEndQuery(GL_TIME_ELAPSED);
+
 				if (plugin.configFrameSynchronization) {
 					final int slot = plugin.frame % FRAMES_IN_FLIGHT;
 					assert frameFences[slot] == 0 : "Frame fence already set, this should never happen";
