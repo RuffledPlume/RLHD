@@ -83,6 +83,7 @@ public class Zone implements Destructible {
 	public GLTextureBuffer tboF;
 
 	public boolean initialized; // whether the zone vao and vbos are ready
+	public boolean pendingInitialization; // buffers created by the upload job, awaiting main-thread initialization
 	public boolean cull; // whether the zone is queued for deletion
 	public boolean needsRoofUpdate; // whether the zone needs to have its roofs updated during scene swap
 	public boolean rebuild; // whether the zone is queued for rebuild
@@ -119,28 +120,32 @@ public class Zone implements Destructible {
 	final List<AlphaModel> alphaModels = new ArrayList<>(0);
 	final ConcurrentLinkedQueue<AsyncCachedModel> pendingModelJobs = new ConcurrentLinkedQueue<>();
 
-	public void initialize(GLBuffer o, GLBuffer a, GLTextureBuffer f) {
+	public void setBuffers(GLBuffer o, GLBuffer a, GLTextureBuffer f) {
+		vboO = o;
+		vboA = a;
+		tboF = f;
+		pendingInitialization = true;
+	}
+
+	public void initialize() {
 		assert glVao == 0;
 		assert glVaoA == 0;
-		if (o == null && a == null || f == null)
+		pendingInitialization = false;
+		if (vboO == null && vboA == null || tboF == null)
 			return;
 
 		vboM = new GLBuffer("ZoneMetadata", GL_ARRAY_BUFFER, GL_DYNAMIC_DRAW);
 		vboM.initialize(METADATA_SIZE);
 
-		if (o != null) {
-			vboO = o;
+		if (vboO != null) {
 			glVao = glGenVertexArrays();
-			setupVao(glVao, o.id, vboM.id);
+			setupVao(glVao, vboO.id, vboM.id);
 		}
 
-		if (a != null) {
-			vboA = a;
+		if (vboA != null) {
 			glVaoA = glGenVertexArrays();
-			setupVao(glVaoA, a.id, vboM.id);
+			setupVao(glVaoA, vboA.id, vboM.id);
 		}
-
-		tboF = f;
 	}
 
 	public static void freeZones(@Nullable Zone[][] zones) {
@@ -209,6 +214,7 @@ public class Zone implements Destructible {
 		bufLenA = 0;
 
 		initialized = false;
+		pendingInitialization = false;
 		cull = false;
 		hasWater = false;
 		onlyWater = false;

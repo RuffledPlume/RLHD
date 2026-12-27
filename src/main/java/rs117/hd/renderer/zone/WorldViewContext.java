@@ -10,7 +10,6 @@ import javax.annotation.Nullable;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
-import net.runelite.client.callback.ClientThread;
 import org.lwjgl.system.MemoryStack;
 import rs117.hd.HdPlugin;
 import rs117.hd.opengl.uniforms.UBOWorldViews;
@@ -46,9 +45,6 @@ public class WorldViewContext {
 
 	@Inject
 	private Injector injector;
-
-	@Inject
-	private ClientThread clientThread;
 
 	@Inject
 	private HdPlugin plugin;
@@ -306,7 +302,6 @@ public class WorldViewContext {
 				Zone prevZone = curZone;
 				// Swap the zone out with the one we just uploaded
 				zones[zx][zz] = curZone = uploadedZone;
-				clientThread.invoke(curZone::unmap);
 
 				if (prevZone != curZone) {
 					curZone.inSceneFrustum = prevZone.inSceneFrustum;
@@ -336,10 +331,19 @@ public class WorldViewContext {
 		}
 	}
 
-	void processZoneSwaps() {
-		for (int x = 0; x < sizeX; x++)
-			for (int z = 0; z < sizeZ; z++)
+	void updateZones() {
+		for (int x = 0; x < sizeX; x++) {
+			for (int z = 0; z < sizeZ; z++) {
 				handleZoneSwap(x, z, true);
+
+				Zone zone = zones[x][z];
+				if (zone.pendingInitialization) {
+					zone.initialize();
+					zone.setMetadata(this, sceneContext, x, z);
+					zone.unmap();
+				}
+			}
+		}
 	}
 
 	void processZoneRebuilds() {
@@ -359,9 +363,18 @@ public class WorldViewContext {
 
 		invalidationGroup.complete();
 
-		for (int x = 0; x < sizeX; x++)
-			for (int z = 0; z < sizeZ; z++)
+		for (int x = 0; x < sizeX; x++) {
+			for (int z = 0; z < sizeZ; z++) {
 				handleZoneSwap(x, z, false);
+
+				Zone zone = zones[x][z];
+				if (zone.pendingInitialization) {
+					zone.initialize();
+					zone.setMetadata(this, sceneContext, x, z);
+					zone.unmap();
+				}
+			}
+		}
 	}
 
 	void free() {
@@ -435,7 +448,7 @@ public class WorldViewContext {
 		Zone newZone = injector.getInstance(Zone.class);
 		newZone.dirty = zones[zx][zz].dirty;
 
-		curZone.setUploadJob(ZoneUploadJob.build(this, sceneContext, newZone, false, zx, zz));
+		curZone.setUploadJob(ZoneUploadJob.build(this, sceneContext, newZone, zx, zz));
 		curZone.uploadJob.revealAfterTimestampMs = revealAfterTimestampMs;
 
 		// Queue right away, so we can wait for it while in the POH in order to hide building mode placeholders

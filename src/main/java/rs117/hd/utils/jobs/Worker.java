@@ -6,6 +6,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.runelite.rlawt.AWTContext;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GLCapabilities;
 
 import static rs117.hd.utils.HDUtils.getThreadStackTrace;
 import static rs117.hd.utils.MathUtils.*;
@@ -19,6 +22,8 @@ public final class Worker {
 	String name, pausedName;
 	Thread thread;
 	JobHandle handle;
+	AWTContext sharedAwtContext;
+	GLCapabilities glCapabilities; // TODO: We need to register this somewhere, so that can call `GetCaps` statically
 	int stealTargetIdx = -1;
 
 	final JobSystem jobSystem;
@@ -48,6 +53,9 @@ public final class Worker {
 	void run() {
 		name = thread.getName();
 		pausedName = name + " [Paused]";
+		sharedAwtContext = jobSystem.plugin.awtContext.createSharedContext();
+		sharedAwtContext.makeCurrent();
+		glCapabilities = GL.createCapabilities();
 		while (jobSystem.active) {
 			// Check local work queue
 			handle = (localStalledWork.isEmpty() ? localWorkQueue : localStalledWork).poll();
@@ -103,6 +111,8 @@ public final class Worker {
 				thread.isInterrupted(); // Consume the interrupt to prevent it from cancelling the next job
 			}
 		}
+		if (sharedAwtContext != null)
+			sharedAwtContext.destroy();
 		log.trace("Shutdown");
 	}
 

@@ -221,14 +221,14 @@ public class SceneManager {
 			}
 		}
 
-		root.processZoneSwaps();
+		root.updateZones();
 
 		WorldView wv = client.getTopLevelWorldView();
 		if (wv != null) {
 			for (WorldEntity we : wv.worldEntities()) {
 				WorldViewContext ctx = getContext(we.getWorldView());
 				if (ctx != null) {
-					ctx.processZoneSwaps();
+					ctx.updateZones();
 					root.sceneContext.animatedDynamicObjectIds.addAll(
 						ctx.sceneContext.animatedDynamicObjectIds);
 				}
@@ -618,7 +618,7 @@ public class SceneManager {
 						float dist = distance(vec(x, z), vec(NUM_ZONES / 2, NUM_ZONES / 2));
 						if (!staggerLoad || dist < ZONE_DEFER_DIST_START) {
 							ZoneUploadJob
-								.build(ctx, nextSceneContext, zone, true, x, z)
+								.build(ctx, nextSceneContext, zone, x, z)
 								.queue(ctx.sceneLoadGroup, generateSceneDataTask);
 							nextSceneContext.totalMapZones++;
 						} else {
@@ -638,7 +638,7 @@ public class SceneManager {
 					sorted.zone.cull = false;
 					// Synchronize creation of delayed upload jobs with zone swaps and invalidation
 					synchronized (ctx) {
-						ZoneUploadJob upload = ZoneUploadJob.build(ctx, nextSceneContext, newZone, false, sorted.x, sorted.z);
+						ZoneUploadJob upload = ZoneUploadJob.build(ctx, nextSceneContext, newZone, sorted.x, sorted.z);
 						upload.revealAfterTimestampMs =
 							timeMs + ceil(clamp(sorted.dist / 15.0f, 0.25f, 1.5f) * 1000.0f);
 						sorted.zone.setUploadJob(upload);
@@ -646,7 +646,7 @@ public class SceneManager {
 				} else {
 					nextZones[sorted.x][sorted.z] = newZone;
 					ZoneUploadJob
-						.build(ctx, nextSceneContext, newZone, true, sorted.x, sorted.z)
+						.build(ctx, nextSceneContext, newZone, sorted.x, sorted.z)
 						.queue(ctx.sceneLoadGroup, generateSceneDataTask);
 				}
 				sorted.free();
@@ -857,7 +857,7 @@ public class SceneManager {
 		for (int x = 0; x < ctx.sizeX; ++x)
 			for (int z = 0; z < ctx.sizeZ; ++z)
 				ZoneUploadJob
-					.build(ctx, sceneContext, ctx.zones[x][z], true, x, z)
+					.build(ctx, sceneContext, ctx.zones[x][z], x, z)
 					.queue(ctx.sceneLoadGroup);
 
 		ctx.loadTime = sw.elapsed(TimeUnit.NANOSECONDS);

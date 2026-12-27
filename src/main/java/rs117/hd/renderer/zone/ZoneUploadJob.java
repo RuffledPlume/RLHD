@@ -22,7 +22,6 @@ public final class ZoneUploadJob extends Job {
 	Zone zoneBeingUploaded;
 	int x, z;
 	long revealAfterTimestampMs;
-	boolean shouldUnmap;
 
 	@Override
 	protected void onRun() throws InterruptedException {
@@ -36,14 +35,11 @@ public final class ZoneUploadJob extends Job {
 			if (zoneBeingUploaded.sizeO > 0 || zoneBeingUploaded.sizeA > 0) {
 				workerHandleCancel();
 
-				invokeClientCallback(this::mapZoneVertexBuffers);
+				mapZoneVertexBuffers();
 				workerHandleCancel();
 
 				sceneUploader.uploadZone(sceneContext, zoneBeingUploaded, x, z);
 				workerHandleCancel();
-
-				if (shouldUnmap)
-					invokeClientCallback(zoneBeingUploaded::unmap);
 			}
 			// Ensure sensible bounds in empty zones
 			if (zoneBeingUploaded.minY == Integer.MAX_VALUE)
@@ -81,8 +77,7 @@ public final class ZoneUploadJob extends Job {
 				f.map(MAP_WRITE);
 			}
 
-			zoneBeingUploaded.initialize(o, a, f);
-			zoneBeingUploaded.setMetadata(viewContext, sceneContext, x, z);
+			zoneBeingUploaded.setBuffers(o, a, f);
 		} catch (Throwable ex) {
 			log.warn(
 				"Caught exception whilst processing zone [{}, {}] worldId [{}] group priority [{}] cancelling...\n",
@@ -124,7 +119,6 @@ public final class ZoneUploadJob extends Job {
 		WorldViewContext viewContext,
 		ZoneSceneContext sceneContext,
 		Zone uploadZone,
-		boolean shouldUnmap,
 		int x,
 		int z
 	) {
@@ -137,7 +131,6 @@ public final class ZoneUploadJob extends Job {
 		newTask.viewContext = viewContext;
 		newTask.sceneContext = sceneContext;
 		newTask.zoneBeingUploaded = uploadZone;
-		newTask.shouldUnmap = shouldUnmap;
 		newTask.x = x;
 		newTask.z = z;
 		newTask.zoneToBeReplaced = null;
