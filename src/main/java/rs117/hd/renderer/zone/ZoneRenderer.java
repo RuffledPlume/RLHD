@@ -46,6 +46,7 @@ import rs117.hd.config.ShadowMode;
 import rs117.hd.opengl.shader.SceneShaderProgram;
 import rs117.hd.opengl.shader.ShaderException;
 import rs117.hd.opengl.shader.ShaderIncludes;
+import rs117.hd.opengl.shader.ShaderProgram;
 import rs117.hd.opengl.shader.ShadowShaderProgram;
 import rs117.hd.opengl.shader.TerrainShadowShaderProgram;
 import rs117.hd.opengl.uniforms.UBOLights;
@@ -335,12 +336,13 @@ public class ZoneRenderer implements Renderer {
 
 	@Override
 	public void initializeShaders(ShaderIncludes includes) throws ShaderException, IOException {
-		sceneProgram.compile(includes);
-		waterProgram.compile(includes);
-		fastShadowProgram.compile(includes);
-		detailedShadowProgram.compile(includes);
-		terrainShadowProgram.compile(includes);
+		sceneProgram.compileAsync(includes);
+		waterProgram.compileAsync(includes);
+		fastShadowProgram.compileAsync(includes);
+		detailedShadowProgram.compileAsync(includes);
+		terrainShadowProgram.compileAsync(includes);
 		skyRenderer.initializeShaders(includes);
+		ShaderProgram.awaitAllCompiles();
 	}
 
 	@Override

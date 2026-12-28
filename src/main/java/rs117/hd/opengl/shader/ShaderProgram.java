@@ -2,6 +2,7 @@ package rs117.hd.opengl.shader;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import lombok.Getter;
@@ -10,12 +11,58 @@ import lombok.extern.slf4j.Slf4j;
 import rs117.hd.opengl.uniforms.UniformBuffer;
 import rs117.hd.utils.Destructible;
 import rs117.hd.utils.DestructibleHandler;
+import rs117.hd.utils.jobs.Job;
 
 import static org.lwjgl.opengl.GL33C.*;
 import static rs117.hd.HdPlugin.VALIDATE_SHADERS;
 
 @Slf4j
 public class ShaderProgram implements Destructible {
+	private static final List<CompileJob> pendingCompiles = Collections.synchronizedList(new ArrayList<>());
+
+	public static final class CompileJob extends Job {
+		private final ShaderProgram program;
+		private final ShaderIncludes includes;
+		private final boolean suppressBatchFailure;
+		private final long queuedAt = System.nanoTime();
+		private Throwable failure;
+
+		private CompileJob(ShaderProgram program, ShaderIncludes includes, boolean suppressBatchFailure) {
+			this.program = program;
+			this.includes = includes.copy();
+			this.suppressBatchFailure = suppressBatchFailure;
+		}
+
+		@Override
+		protected void onRun() {
+			long startedAt = System.nanoTime();
+			try {
+				program.compile(includes);
+				glFlush();
+				log.info("Compiled shader {} in {} ms (queued {} ms)", program.getClass().getSimpleName(),
+					(System.nanoTime() - startedAt) / 1_000_000,
+					(startedAt - queuedAt) / 1_000_000);
+			} catch (Throwable ex) {
+				failure = ex;
+				log.warn("Shader {} failed after {} ms (queued {} ms)", program.getClass().getSimpleName(),
+					(System.nanoTime() - startedAt) / 1_000_000,
+					(startedAt - queuedAt) / 1_000_000, ex);
+			}
+		}
+
+		public synchronized void await() throws ShaderException, IOException {
+			waitForCompletion();
+			if (failure instanceof ShaderException)
+				throw (ShaderException) failure;
+			if (failure instanceof IOException)
+				throw (IOException) failure;
+			if (failure instanceof RuntimeException)
+				throw (RuntimeException) failure;
+			if (failure != null)
+				throw new RuntimeException(failure);
+		}
+	}
+
 	@RequiredArgsConstructor
 	private static class UniformBufferBlockPair {
 		public final UniformBuffer<?> buffer;
@@ -74,6 +121,56 @@ public class ShaderProgram implements Destructible {
 				log.error("Failed to validate shader program: {}", getClass().getSimpleName(), new ShaderException(err));
 			}
 		}
+	}
+
+	public CompileJob compileAsync(ShaderIncludes includes) {
+		return compileAsync(includes, false);
+	}
+
+	/** Queue a compile whose failure will be handled by inspecting its job after the batch barrier. */
+	public CompileJob compileAsync(ShaderIncludes includes, boolean suppressBatchFailure) {
+		var compile = new CompileJob(this, includes, suppressBatchFailure);
+		pendingCompiles.add(compile);
+		compile.queue(false);
+		return compile;
+	}
+
+	public static void awaitCompile(CompileJob compile) throws ShaderException, IOException {
+		try {
+			compile.await();
+		} finally {
+			pendingCompiles.remove(compile);
+		}
+	}
+
+	public static void awaitAllCompiles() throws ShaderException, IOException {
+		long startedAt = System.nanoTime();
+		List<CompileJob> compiles;
+		synchronized (pendingCompiles) {
+			compiles = new ArrayList<>(pendingCompiles);
+		}
+		Throwable failure = null;
+		try {
+			for (var compile : compiles) {
+				try {
+					compile.await();
+				} catch (ShaderException | IOException | RuntimeException ex) {
+					if (failure == null && !compile.suppressBatchFailure)
+						failure = ex;
+				}
+			}
+		} finally {
+			pendingCompiles.removeAll(compiles);
+			log.info("Waited for {} shader compiles in {} ms", compiles.size(),
+				(System.nanoTime() - startedAt) / 1_000_000);
+		}
+		if (failure == null)
+			return;
+		if (failure instanceof ShaderException)
+			throw (ShaderException) failure;
+		if (failure instanceof IOException)
+			throw (IOException) failure;
+		throw (RuntimeException) failure;
 	}
 
 	protected void initialize() {}

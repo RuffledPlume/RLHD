@@ -13,6 +13,7 @@ import rs117.hd.HdPluginConfig;
 import rs117.hd.opengl.shader.NebulaBakeShaderProgram;
 import rs117.hd.opengl.shader.ShaderException;
 import rs117.hd.opengl.shader.ShaderIncludes;
+import rs117.hd.opengl.shader.ShaderProgram;
 import rs117.hd.utils.RenderState;
 import rs117.hd.utils.buffer.GLBuffer;
 
@@ -169,8 +170,8 @@ public final class StarField {
 		resetStarfield();
 	}
 
-	public void initializeShaders(ShaderIncludes includes) throws ShaderException, IOException {
-		nebulaBakeProgram.compile(includes);
+	public void initializeShaders(ShaderIncludes includes) {
+		nebulaBakeProgram.compileAsync(includes);
 	}
 
 	public void destroyShaders() {

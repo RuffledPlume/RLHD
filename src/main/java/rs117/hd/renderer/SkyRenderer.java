@@ -12,6 +12,7 @@ import rs117.hd.config.StarMode;
 import rs117.hd.opengl.shader.ShaderException;
 import rs117.hd.opengl.shader.ShaderIncludes;
 import rs117.hd.opengl.shader.SkyShaderProgram;
+import rs117.hd.opengl.shader.ShaderProgram;
 import rs117.hd.opengl.shader.StarShaderProgram;
 import rs117.hd.opengl.uniforms.UBOGlobal;
 import rs117.hd.overlays.FrameTimer;
@@ -137,9 +138,10 @@ public class SkyRenderer {
 	}
 
 	public void initializeShaders(ShaderIncludes includes) throws ShaderException, IOException {
-		skyProgram.compile(includes);
+		skyProgram.compileAsync(includes);
 		starField.initializeShaders(includes);
-		starProgram.compile(includes);
+		starProgram.compileAsync(includes);
+		ShaderProgram.awaitAllCompiles();
 		starField.resetStarfield();
 		commandBuffer.reset();
 	}

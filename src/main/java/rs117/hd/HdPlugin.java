@@ -86,10 +86,7 @@ import rs117.hd.config.ShadingMode;
 import rs117.hd.config.ShadowFiltering;
 import rs117.hd.config.ShadowMode;
 import rs117.hd.config.VanillaShadowMode;
-import rs117.hd.opengl.shader.ShaderException;
-import rs117.hd.opengl.shader.ShaderIncludes;
-import rs117.hd.opengl.shader.TiledLightingShaderProgram;
-import rs117.hd.opengl.shader.UIShaderProgram;
+import rs117.hd.opengl.shader.*;
 import rs117.hd.opengl.uniforms.UBOCompute;
 import rs117.hd.opengl.uniforms.UBOGlobal;
 import rs117.hd.opengl.uniforms.UBOLights;
@@ -1054,39 +1051,54 @@ public class HdPlugin extends Plugin {
 	}
 
 	private void initializeShaders() throws ShaderException, IOException {
+		long startedAt = System.nanoTime();
 		var includes = getShaderIncludes();
 
 		// Bind a valid VAO, otherwise validation may fail on older Intel-based Macs
 		glBindVertexArray(vaoTri);
 
-		renderer.initializeShaders(includes);
-		uiProgram.compile(includes);
-
+		uiProgram.compileAsync(includes);
+		ShaderProgram.CompileJob imageStoreCompile = null;
+		List<ShaderProgram.CompileJob> layeredLightingCompiles = new ArrayList<>();
 		if (configDynamicLights != DynamicLights.NONE && configTiledLighting) {
 			if (!AMD_GPU && configTiledLightingImageLoadStore &&
-				GL_CAPS.GL_ARB_shader_image_load_store &&
-				tiledLightingImageStoreProgram.isViable()
-			) {
+				GL_CAPS.GL_ARB_shader_image_load_store && tiledLightingImageStoreProgram.isViable()) {
+				imageStoreCompile = tiledLightingImageStoreProgram.compileAsync(includes.copy()
+					.define("TILED_IMAGE_STORE", true)
+					.define("TILED_LIGHTING_LAYER", false), true);
+			}
+
+			for (int layer = 0; layer < DynamicLights.MAX_LAYERS_PER_TILE; layer++) {
+				var shader = new TiledLightingShaderProgram();
+				tiledLightingShaderPrograms.add(shader);
+				layeredLightingCompiles.add(shader.compileAsync(includes.copy()
+					.define("TILED_IMAGE_STORE", false)
+					.define("TILED_LIGHTING_LAYER", layer), true));
+			}
+		}
+
+		renderer.initializeShaders(includes);
+
+		ShaderProgram.awaitAllCompiles();
+
+		if (configDynamicLights != DynamicLights.NONE && configTiledLighting) {
+			if (imageStoreCompile != null) {
 				try {
-					tiledLightingImageStoreProgram.compile(includes
-						.define("TILED_IMAGE_STORE", true)
-						.define("TILED_LIGHTING_LAYER", false));
+					ShaderProgram.awaitCompile(imageStoreCompile);
 				} catch (ShaderException ex) {
 					log.warn("Disabling TILED_IMAGE_STORE due to:", ex);
 				}
 			}
 
 			// Compile layered version if the image store version isn't supported or failed to compile
-			if (!tiledLightingImageStoreProgram.isValid()) {
+			if (tiledLightingImageStoreProgram.isValid()) {
+				destroyTiledLightingLayerPrograms();
+			} else {
 				try {
-					for (int layer = 0; layer < DynamicLights.MAX_LAYERS_PER_TILE; layer++) {
-						var shader = new TiledLightingShaderProgram();
-						shader.compile(includes
-							.define("TILED_IMAGE_STORE", false)
-							.define("TILED_LIGHTING_LAYER", layer));
-						tiledLightingShaderPrograms.add(shader);
-					}
+					for (var compile : layeredLightingCompiles)
+						ShaderProgram.awaitCompile(compile);
 				} catch (ShaderException ex) {
+					destroyTiledLightingLayerPrograms();
 					log.warn("Disabling TILED_LIGHTING_LAYERED due to:", ex);
 					// If both tiled lighting implementations fail, fall back to the old lighting, and warn about it
 					if (!Props.DEVELOPMENT) {
@@ -1117,6 +1129,13 @@ public class HdPlugin extends Plugin {
 		checkGLErrors();
 
 		eventBus.post(new ShaderRecompile(includes));
+		log.info("Initialized shaders in {} ms", (System.nanoTime() - startedAt) / 1_000_000);
+	}
+
+	private void destroyTiledLightingLayerPrograms() {
+		for (var program : tiledLightingShaderPrograms)
+			program.destroy();
+		tiledLightingShaderPrograms.clear();
 	}
 
 	private void destroyShaders() {
