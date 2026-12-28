@@ -1679,6 +1679,14 @@ public class HdPlugin extends Plugin {
 					t -> {
 						long start = System.nanoTime();
 						pbo.mapped().intView().put(pixels, 0, uiWidth * uiHeight);
+						pbo.unmap();
+
+						pbo.bind();
+						glBindTexture(GL_TEXTURE_2D, texUi);
+						glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uiWidth, uiHeight, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, 0);
+
+						glBindTexture(GL_TEXTURE_2D, 0);
+						pbo.unbind();
 						frameTimer.add(Timer.COPY_UI_ASYNC, System.nanoTime() - start);
 					}
 				)
@@ -1725,15 +1733,6 @@ public class HdPlugin extends Plugin {
 			uiCopyJob.waitForCompletion(true);
 			uiCopyJob = null;
 			frameTimer.end(Timer.COPY_UI);
-
-			frameTimer.begin(Timer.UPLOAD_UI);
-			final GLBuffer pbo = pboUi[frame % 3];
-			pbo.unmap();
-			pbo.bind();
-
-			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uiWidth, uiHeight, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, 0);
-			pbo.unbind();
-			frameTimer.end(Timer.UPLOAD_UI);
 		}
 
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, function);
