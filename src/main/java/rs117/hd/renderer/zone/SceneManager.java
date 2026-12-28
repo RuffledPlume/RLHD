@@ -790,7 +790,11 @@ public class SceneManager {
 				if (preZone.cull)
 					DestructibleHandler.queueDestruction(preZone);
 
-				nextZone.setMetadata(ctx, nextSceneContext, x, z);
+				if(nextZone.pendingInitialization)
+					nextZone.initialize(ctx, nextSceneContext, x, z);
+				else
+					nextZone.setMetadata(ctx, nextSceneContext, x, z);
+
 				if (preZone.rebuild)
 					nextZone.rebuild = true;
 				nextSceneContext.animatedDynamicObjectIds.addAll(nextZone.animatedDynamicObjectIds);
@@ -875,6 +879,11 @@ public class SceneManager {
 		ctx.sceneSwapTime = sw.elapsed(TimeUnit.NANOSECONDS);
 		ctx.isLoading = false;
 		lightManager.loadWorldViewLights(ctx.sceneContext);
+
+		for(int x = 0; x < ctx.sizeX; ++x)
+			for(int z = 0; z < ctx.sizeZ; ++z)
+				ctx.zones[x][z].initialize(ctx, ctx.sceneContext, x, z);
+
 		log.debug("swapSubScene time {} WorldView ready: {}", ctx.sceneSwapTime, scene.getWorldViewId());
 	}
 

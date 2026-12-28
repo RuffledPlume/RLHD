@@ -306,6 +306,7 @@ public class WorldViewContext {
 				if (prevZone != curZone) {
 					curZone.inSceneFrustum = prevZone.inSceneFrustum;
 					curZone.inShadowFrustum = prevZone.inShadowFrustum;
+					curZone.initialize(this, sceneContext, zx, zz);
 					DestructibleHandler.queueDestruction(prevZone);
 				}
 
@@ -335,13 +336,6 @@ public class WorldViewContext {
 		for (int x = 0; x < sizeX; x++) {
 			for (int z = 0; z < sizeZ; z++) {
 				handleZoneSwap(x, z, true);
-
-				Zone zone = zones[x][z];
-				if (zone.pendingInitialization) {
-					zone.initialize();
-					zone.setMetadata(this, sceneContext, x, z);
-					zone.unmap();
-				}
 			}
 		}
 	}
@@ -366,13 +360,6 @@ public class WorldViewContext {
 		for (int x = 0; x < sizeX; x++) {
 			for (int z = 0; z < sizeZ; z++) {
 				handleZoneSwap(x, z, false);
-
-				Zone zone = zones[x][z];
-				if (zone.pendingInitialization) {
-					zone.initialize();
-					zone.setMetadata(this, sceneContext, x, z);
-					zone.unmap();
-				}
 			}
 		}
 	}

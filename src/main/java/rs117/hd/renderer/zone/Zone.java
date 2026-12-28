@@ -120,22 +120,19 @@ public class Zone implements Destructible {
 	final List<AlphaModel> alphaModels = new ArrayList<>(0);
 	final ConcurrentLinkedQueue<AsyncCachedModel> pendingModelJobs = new ConcurrentLinkedQueue<>();
 
-	public void setBuffers(GLBuffer o, GLBuffer a, GLTextureBuffer f) {
-		vboO = o;
-		vboA = a;
-		tboF = f;
-		pendingInitialization = true;
-	}
+	public void initialize(WorldViewContext ctx, SceneContext sceneContext, int x, int z) {
+		if(!pendingInitialization)
+			return;
+		pendingInitialization = false;
 
-	public void initialize() {
 		assert glVao == 0;
 		assert glVaoA == 0;
-		pendingInitialization = false;
 		if (vboO == null && vboA == null || tboF == null)
 			return;
 
 		vboM = new GLBuffer("ZoneMetadata", GL_ARRAY_BUFFER, GL_DYNAMIC_DRAW);
 		vboM.initialize(METADATA_SIZE);
+		setMetadata(ctx, sceneContext, x, z);
 
 		if (vboO != null) {
 			glVao = glGenVertexArrays();
@@ -145,6 +142,11 @@ public class Zone implements Destructible {
 		if (vboA != null) {
 			glVaoA = glGenVertexArrays();
 			setupVao(glVaoA, vboA.id, vboM.id);
+
+			for (AlphaModel model : alphaModels) {
+				model.vao = glVaoA;
+				model.tboF = tboF.getTexId();
+			}
 		}
 	}
 
@@ -241,22 +243,16 @@ public class Zone implements Destructible {
 	}
 
 	public void unmap() {
-		assert client.isClientThread();
-
 		if (vboO != null)
 			vboO.unmap();
 		if (vboA != null)
 			vboA.unmap();
 		if (tboF != null)
 			tboF.unmap();
-
-		if (vboO != null) {
+		if (vboO != null)
 			this.bufLen = vboO.mapped().byteView().position() / VERT_SIZE;
-		}
-
-		if (vboA != null) {
+		if (vboA != null)
 			this.bufLenA = vboA.mapped().byteView().position() / VERT_SIZE;
-		}
 	}
 
 	private void setupVao(int vao, int buffer, int metadata) {
@@ -492,8 +488,6 @@ public class Zone implements Destructible {
 	void addAlphaModel(
 		HdPlugin plugin,
 		MaterialManager materialManager,
-		int vao,
-		int tboF,
 		Model model,
 		ModelOverride modelOverride,
 		int startpos,
@@ -517,8 +511,6 @@ public class Zone implements Destructible {
 		m.x = (short) x;
 		m.y = (short) y;
 		m.z = (short) z;
-		m.vao = vao;
-		m.tboF = tboF;
 		m.rid = (short) rid;
 		m.level = (byte) level;
 		if (lx > -1) {

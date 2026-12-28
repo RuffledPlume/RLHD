@@ -35,60 +35,58 @@ public final class ZoneUploadJob extends Job {
 			if (zoneBeingUploaded.sizeO > 0 || zoneBeingUploaded.sizeA > 0) {
 				workerHandleCancel();
 
-				mapZoneVertexBuffers();
+				try {
+					int sz = zoneBeingUploaded.sizeO * Zone.VERT_SIZE * 3;
+					if (sz > 0) {
+						final GLBuffer vboO = zoneBeingUploaded.vboO = new GLBuffer("Zone::VBO::Opaque", GL_ARRAY_BUFFER, GL_STATIC_DRAW);
+						vboO.initialize(sz);
+						vboO.map(MAP_WRITE);
+					}
+
+					sz = zoneBeingUploaded.sizeA * Zone.VERT_SIZE * 3;
+					if (sz > 0) {
+						final GLBuffer vboA = zoneBeingUploaded.vboA = new GLBuffer("Zone::VBO::Alpha", GL_ARRAY_BUFFER, GL_STATIC_DRAW);
+						vboA.initialize(sz);
+						vboA.map(MAP_WRITE);
+					}
+
+					sz = zoneBeingUploaded.sizeF * Zone.TEXTURE_SIZE;
+					if (sz > 0) {
+						final GLBuffer tboF = zoneBeingUploaded.tboF = new GLTextureBuffer("Zone::TBO", GL_STATIC_DRAW);
+						tboF.initialize(sz);
+						tboF.map(MAP_WRITE);
+					}
+				} catch (Throwable ex) {
+					log.warn(
+						"Caught exception whilst processing zone [{}, {}] worldId [{}] group priority [{}] cancelling...\n",
+						x,
+						z,
+						viewContext.worldViewId,
+						isHighPriority(),
+						ex
+					);
+					cancel();
+				}
 				workerHandleCancel();
 
 				sceneUploader.uploadZone(sceneContext, zoneBeingUploaded, x, z);
+				zoneBeingUploaded.pendingInitialization = true;
+
 				workerHandleCancel();
+
 			}
 			// Ensure sensible bounds in empty zones
 			if (zoneBeingUploaded.minY == Integer.MAX_VALUE)
 				zoneBeingUploaded.minY = zoneBeingUploaded.maxY = 0;
+
 			zoneBeingUploaded.initialized = true;
+		} finally {
+			zoneBeingUploaded.unmap();
 		}
 	}
 
 	private void onBeforeProcessTile(Tile t, boolean isEstimate) throws InterruptedException {
 		workerHandleCancel();
-	}
-
-	private void mapZoneVertexBuffers() {
-		try {
-			GLBuffer o = null, a = null;
-			int sz = zoneBeingUploaded.sizeO * Zone.VERT_SIZE * 3;
-			if (sz > 0) {
-				o = new GLBuffer("Zone::VBO::Opaque", GL_ARRAY_BUFFER, GL_STATIC_DRAW);
-				o.initialize(sz);
-				o.map(MAP_WRITE);
-			}
-
-			sz = zoneBeingUploaded.sizeA * Zone.VERT_SIZE * 3;
-			if (sz > 0) {
-				a = new GLBuffer("Zone::VBO::Alpha", GL_ARRAY_BUFFER, GL_STATIC_DRAW);
-				a.initialize(sz);
-				a.map(MAP_WRITE);
-			}
-
-			GLTextureBuffer f = null;
-			sz = zoneBeingUploaded.sizeF * Zone.TEXTURE_SIZE;
-			if (sz > 0) {
-				f = new GLTextureBuffer("Zone::TBO", GL_STATIC_DRAW);
-				f.initialize(sz);
-				f.map(MAP_WRITE);
-			}
-
-			zoneBeingUploaded.setBuffers(o, a, f);
-		} catch (Throwable ex) {
-			log.warn(
-				"Caught exception whilst processing zone [{}, {}] worldId [{}] group priority [{}] cancelling...\n",
-				x,
-				z,
-				viewContext.worldViewId,
-				isHighPriority(),
-				ex
-			);
-			cancel();
-		}
 	}
 
 	@Override

@@ -857,8 +857,6 @@ public class SceneUploader implements AutoCloseable {
 				zone.addAlphaModel(
 					plugin,
 					materialManager,
-					zone.glVaoA,
-					zone.tboF.getTexId(),
 					model, modelOverride, alphaStart, alphaEnd,
 					x - basex, y + modelOverride.heightOffset, z - basez,
 					lx, lz, ux, uz,
