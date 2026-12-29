@@ -336,6 +336,7 @@ public class HdPlugin extends Plugin {
 	public static GLCapabilities GL_CAPS;
 	public static boolean SKIP_GL_ERROR_CHECKS;
 	public static boolean VALIDATE_SHADERS;
+	public static boolean ASYNC_SHADER_COMPILING;
 
 	public static boolean AMD_GPU;
 	public static boolean INTEL_GPU;
@@ -1819,6 +1820,7 @@ public class HdPlugin extends Plugin {
 
 	private void updateCachedConfigs() {
 		VALIDATE_SHADERS = config.validateShaders().get(log.isDebugEnabled() && NVIDIA_GPU);
+		ASYNC_SHADER_COMPILING = config.asyncShaders().get(true);
 
 		configExpandedMapLoadingChunks = useLowMemoryMode ? 0 : config.expandedMapLoadingChunks();
 		configNightBrightness = config.nightBrightness() / 100f;

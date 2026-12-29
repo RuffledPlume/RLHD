@@ -1627,6 +1627,17 @@ public interface HdPluginConfig extends Config
 		return DefaultBoolean.DEFAULT;
 	}
 
+	String KEY_ASYNC_SHADERS = "asyncShaders";
+	@ConfigItem(
+		keyName = KEY_ASYNC_SHADERS,
+		name = "Async shader compiling",
+		description = "Compiles shaders async using job system workers. Useful for speeding up compile times.",
+		section = technicalSettings
+	)
+	default DefaultBoolean asyncShaders() {
+		return DefaultBoolean.DEFAULT;
+	}
+
 
 	/*====== Internal settings ======*/
 

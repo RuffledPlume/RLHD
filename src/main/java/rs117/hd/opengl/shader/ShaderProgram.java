@@ -14,6 +14,7 @@ import rs117.hd.utils.DestructibleHandler;
 import rs117.hd.utils.jobs.Job;
 
 import static org.lwjgl.opengl.GL33C.*;
+import static rs117.hd.HdPlugin.ASYNC_SHADER_COMPILING;
 import static rs117.hd.HdPlugin.VALIDATE_SHADERS;
 
 @Slf4j
@@ -131,7 +132,7 @@ public class ShaderProgram implements Destructible {
 	public CompileJob compileAsync(ShaderIncludes includes, boolean suppressBatchFailure) {
 		var compile = new CompileJob(this, includes, suppressBatchFailure);
 		pendingCompiles.add(compile);
-		compile.queue(false);
+		compile.setExecuteAsync(ASYNC_SHADER_COMPILING).queue(false);
 		return compile;
 	}
 
