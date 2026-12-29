@@ -1684,36 +1684,32 @@ public class HdPlugin extends Plugin {
 		uiWidth = bufferProvider.getWidth();
 		uiHeight = bufferProvider.getHeight();
 
-		frameTimer.begin(Timer.MAP_UI_BUFFER);
-		final GLBuffer pbo = pboUi[frame % 3];
-		pbo.map(MAP_WRITE, 0, uiWidth * uiHeight * 4L);
-		frameTimer.end(Timer.MAP_UI_BUFFER);
-		if (!pbo.isMapped()) {
-			log.error("Unable to map interface PBO. Skipping UI...");
-		} else if (uiWidth > uiResolution[0] || uiHeight > uiResolution[1]) {
+		if (uiWidth > uiResolution[0] || uiHeight > uiResolution[1]) {
 			log.error("UI texture resolution mismatch ({}x{} > {}). Skipping UI...", uiWidth, uiHeight, uiResolution);
 		} else {
-			uiCopyJob = GenericJob
-				.build(
-					"AsyncUICopy",
-					t -> {
-						long start = System.nanoTime();
-						pbo.mapped().intView().put(pixels, 0, uiWidth * uiHeight);
-						pbo.unmap();
+			final long start = System.nanoTime();
+			uiCopyJob = GenericJob.build("AsyncUICopy",
+					j -> {
+						final GLBuffer pbo = pboUi[frame % 3];
+						pbo.map(MAP_WRITE, 0, uiWidth * uiHeight * 4L);
+						if (pbo.isMapped()) {
+							pbo.mapped().intView().put(pixels, 0, uiWidth * uiHeight);
+							pbo.unmap();
 
-						pbo.bind();
-						glBindTexture(GL_TEXTURE_2D, texUi);
-						glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uiWidth, uiHeight, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, 0);
+							pbo.bind();
+							glBindTexture(GL_TEXTURE_2D, texUi);
+							glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, uiWidth, uiHeight, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, 0);
 
-						glBindTexture(GL_TEXTURE_2D, 0);
-						pbo.unbind();
+							glBindTexture(GL_TEXTURE_2D, 0);
+							pbo.unbind();
+						} else {
+							log.error("Unable to map interface PBO. Skipping UI...");
+						}
 						frameTimer.add(Timer.COPY_UI_ASYNC, System.nanoTime() - start);
-					}
-				)
+					})
 				.setExecuteAsync(!isPowerSaving)
 				.queue();
 		}
-		pbo.unbind();
 	}
 
 	public void drawUi(int overlayColor) {
