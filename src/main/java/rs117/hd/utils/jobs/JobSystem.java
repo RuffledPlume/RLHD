@@ -9,7 +9,6 @@ import javax.inject.Singleton;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.*;
-import net.runelite.client.callback.ClientThread;
 import rs117.hd.HdPlugin;
 import rs117.hd.config.CpuUsageLimit;
 import rs117.hd.overlays.FrameTimer;
@@ -29,9 +28,6 @@ public final class JobSystem {
 	public Client client;
 
 	@Inject
-	public ClientThread clientThread;
-
-	@Inject
 	public HdPlugin plugin;
 
 	@Inject
@@ -43,11 +39,7 @@ public final class JobSystem {
 	private int workerCount;
 
 	final ConcurrentLinkedDeque<JobHandle> workQueue = new ConcurrentLinkedDeque<>();
-	private final ConcurrentLinkedDeque<ClientCallbackJob> clientCallbacks = new ConcurrentLinkedDeque<>();
-
 	private final HashMap<Thread, Worker> threadToWorker = new HashMap<>();
-
-	private boolean clientInvokeScheduled;
 
 	Worker[] workers;
 	Semaphore workerSemaphore;
@@ -209,50 +201,5 @@ public final class JobSystem {
 		}
 
 		signalWorkAvailable(1);
-	}
-
-	void invokeClientCallback(Runnable callback) throws InterruptedException {
-		if (client.isClientThread()) {
-			callback.run();
-			processPendingClientCallbacks();
-			return;
-		}
-
-		final ClientCallbackJob clientCallback = ClientCallbackJob.current();
-		clientCallback.callback = callback;
-
-		clientCallbacks.add(clientCallback);
-
-		if (!clientInvokeScheduled) {
-			clientInvokeScheduled = true;
-			clientThread.invoke(() -> {
-				clientInvokeScheduled = false;
-				processPendingClientCallbacks();
-			});
-		}
-
-		try {
-			clientCallback.semaphore.acquire();
-		} catch (InterruptedException e) {
-			clientCallbacks.remove(clientCallback);
-			throw new InterruptedException();
-		}
-	}
-
-	public void processPendingClientCallbacks() {
-		int size = clientCallbacks.size();
-		if (size == 0)
-			return;
-
-		ClientCallbackJob pair;
-		while (size-- > 0 && (pair = clientCallbacks.poll()) != null) {
-			try {
-				pair.callback.run();
-			} catch (Throwable ex) {
-				log.warn("Encountered exception whilst processing client callback", ex);
-			} finally {
-				pair.semaphore.release();
-			}
-		}
 	}
 }

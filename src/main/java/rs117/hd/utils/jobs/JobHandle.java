@@ -261,7 +261,6 @@ final class JobHandle extends AbstractQueuedSynchronizer {
 							waitNanos = clamp(timeoutNanos - (System.nanoTime() - start), 0, waitNanos);
 						if (tryAcquireSharedNanos(0, waitNanos))
 							break;
-						JOB_SYSTEM.processPendingClientCallbacks();
 						// Check if the job has completed during callback processing
 						if (isDone())
 							return true;
