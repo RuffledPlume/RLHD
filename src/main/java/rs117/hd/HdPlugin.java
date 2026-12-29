@@ -1702,6 +1702,9 @@ public class HdPlugin extends Plugin {
 
 							glBindTexture(GL_TEXTURE_2D, 0);
 							pbo.unbind();
+							
+							// GLCommands are flushed arbitarily, so we need to be explict to ensure the UI Texture is updated before use
+							glFlush();
 						} else {
 							log.error("Unable to map interface PBO. Skipping UI...");
 						}
